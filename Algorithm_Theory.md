@@ -76,7 +76,9 @@ $$ E = \sum_{i \in \mathcal{K}_L} \sum_{j \in \mathcal{P}_L} \rho( || \mathbf{x}
 ### 4.2 Sim3 求解 (Sim3 Optimization)
 单目 SLAM 存在尺度漂移。即使发生了闭环，几何误差也无法仅用 $SE(3)$ 消除。
 *   **7 DoF 变换**: 计算当前帧与闭环帧之间的相似变换 $\mathbf{S}_{loop} \in Sim(3)$，包含旋转 $\mathbf{R}$、平移 $\mathbf{t}$ 和尺度因子 $s$。
-    $$ \mathbf{S} = \begin{bmatrix} s\mathbf{R} & \mathbf{t} \\ \mathbf{0} & 1 \end{bmatrix} $$
+    $$ 
+    \mathbf{S} = \begin{bmatrix} s\mathbf{R} & \mathbf{t} \\ \mathbf{0} & 1 \end{bmatrix} 
+    $$
 *   **求解**: 使用 Horn 方法（四元数闭式解）进行 RANSAC 初始估计，随后进行 g2o 非线性优化。
 
 ### 4.3 全局位姿图优化 (Essential Graph Optimization)

@@ -121,10 +121,15 @@
     *   **线性求解器**: `LinearSolverEigen`，利用 Eigen 库的高效稀疏矩阵分解 (Cholesky/QR)。
 
 ### 6.2 鲁棒核函数 (Robust Kernels)
-*   **方案**: 在优化边的误差函数中引入 Huber 核函数。
-*   **公式**: 
-    $$ \rho(e) = \begin{cases} \frac{1}{2}e^2 & \text{if } |e| \le \delta \\ \delta(|e| - \frac{1}{2}\delta) & \text{otherwise} \end{cases} $$
-*   **效果**: 降低外点（Outliers，如误匹配形成的极大误差边）对优化结果的影响，增强系统对动态物体和误匹配的鲁棒性。
+*   **方案**: 在优化边的误差函数中引入 Huber 核函数，降低误匹配（Outliers）的影响。
+*   **Huber 核函数公式**: 
+    $$
+    \rho(e) = \begin{cases} 
+    \frac{1}{2}e^2 & \text{if } |e| \le \delta \\
+    \delta(|e| - \frac{1}{2}\delta) & \text{otherwise} 
+    \end{cases}
+    $$
+*   **效果**: 即使存在少量误匹配的特征点，整个最小二乘解也不会被极大地带偏，增强系统鲁棒性。
 
 ### 6.3 逆矩阵缓存 (Inverse Matrix Caching)
 *   **方案**: 在 `LocalMapping::ComputeF12` 计算基础矩阵时，缓存相机内参矩阵的逆矩阵 (`K.inv()`) 和转置逆矩阵 (`K.t().inv()`)。
@@ -156,6 +161,7 @@
     *   **问题**: 将全量地图点（可能上万个）并通过 JNI 传递给 Java 层进行 OpenGL 渲染会导致巨大的序列化和拷贝开销。
     *   **优化**: 使用 `std::partial_sort` 仅筛选出 ID 最大的（最新的）50-100 个地图点用于 UI 预览。
     *   **效果**: 在保证用户能看到系统正在工作的视觉反馈的同时，几乎消除了 UI 渲染对跟踪线程的性能干扰。
+*   **策略**: `std::partial_sort(v.begin(), v.begin() + maxPoints, v.end(), MapPointComparator())`。
 
 ### 8.3 黑暗环境快速跳过
 *   **方案**: 在进入 tracking 前计算图像平均亮度。如果亮度过低（< 8.0），直接在 JNI 层返回状态，跳过整个 SLAM 管道的处理。

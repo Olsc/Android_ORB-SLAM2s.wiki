@@ -52,12 +52,12 @@
 ### 3.2 状态流转
 ```mermaid
 graph TD
-    A[SYSTEM_NOT_READY] -->|Load Vocabulary| B[NO_IMAGES_YET]
-    B -->|First Image| C[NOT_INITIALIZED]
-    C -->|Parallel Init (H/F)| D[OK]
-    D -->|Feature Loss| E[LOST]
-    E -->|Relocalization Success| D
-    E -->|Timeout (3s)| F[Reset/NewMap]
+    A[SYSTEM_NOT_READY] -->|"Load Vocabulary"| B[NO_IMAGES_YET]
+    B -->|"First Image"| C[NOT_INITIALIZED]
+    C -->|"Parallel Init (H/F)"| D[OK]
+    D -->|"Feature Loss"| E[LOST]
+    E -->|"Relocalization Success"| D
+    E -->|"Timeout (3s)"| F[Reset/NewMap]
     F --> C
 ```
 
