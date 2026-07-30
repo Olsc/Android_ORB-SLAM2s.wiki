@@ -191,7 +191,7 @@ std::partial_sort(v.begin(), v.begin() + maxPoints, v.end(), [](auto a, auto b){
 
 | 互斥锁 | 保护数据 | 使用策略 |
 |--------|---------|---------|
-| `gSlamStateMutex` | SLAM 系统核心状态 | **不可阻塞**：跟踪线程必须获得锁才能处理帧 |
+| `gSlamPtrLock` | SLAM 系统指针（极短临界区） | **不可阻塞**：跟踪线程必须快速获取锁，否则跳过 |
 | `gMapDataMutex` | 平面、AR 对象、多地图 | 短暂锁定，细粒度更新 |
 | `gMapPointsMutex` | 地图点/关键点缓存拷贝 | 无锁读（`try_lock`） |
 
@@ -228,23 +228,23 @@ std::partial_sort(v.begin(), v.begin() + maxPoints, v.end(), [](auto a, auto b){
 | 图像处理 | 半分辨率 | 面积 1/4 降采样 | 移动端关键优化 |
 | 资源加载 | `.incbin` 嵌入 | 汇编指令嵌入 | 零文件 IO |
 
-## 8. Vtonax 性能分析器 (Profiler)
+## 8. Mentha 性能分析器 (Profiler)
 
-项目包含可选的性能分析工具 `VtonaxProfiler`，由 CMake 变量 `VTONAX_DEVELOP_MODE` 控制开关（默认关闭）。
+项目包含可选的性能分析工具 `MenthaProfiler`，由 CMake 变量 `MENTHA_DEVELOP_MODE` 控制开关（默认关闭）。
 
 **功能**:
 - 基于 RAII 的自动计时（`VT_PROFILE_FUNCTION()` 宏）
 - 高精度时间戳（`std::chrono::high_resolution_clock`，纳秒级）
 - Chrome Trace Event 格式输出，可直接在 `chrome://tracing` 中可视化
-- 输出到 `.bin` 文件（如 `vtonax_profile.bin`）
+- 输出到 `.bin` 文件（如 `mentha_profile.bin`）
 
 **使用方式**:
 ```cmake
-set(VTONAX_DEVELOP_MODE ON)  # 在 CMakeLists.txt 中开启
+set(MENTHA_DEVELOP_MODE ON)  # 在 CMakeLists.txt 中开启
 ```
 
 ```cpp
-VT_PROFILE_INITIALIZE(path + "/vtonax_profile.bin");
+VT_PROFILE_INITIALIZE(path + "/mentha_profile.bin");
 // ... SLAM 运行中 ...
 VT_PROFILE_SHUTDOWN();
 ```

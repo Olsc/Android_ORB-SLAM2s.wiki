@@ -102,8 +102,8 @@ https://github.com/Olsc/Android_ORB-SLAM2s
 | Android_ORB-SLAM2s 本项目 | GPL-3.0 |
 | OpenCV | Apache 2.0 |
 | Eigen | MPL 2.0 |
-| g2o | BSD 2-Clause |
-| DBoW2 | MIT |
+| g2o | BSD 3-Clause |
+| DBoW2 | BSD |
 
 **注意**: 如需商业化闭源使用 ORB-SLAM2 核心算法，请联系原作者团队 (raulmur@unizar.es)。本项目不提供。
 

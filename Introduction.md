@@ -35,14 +35,14 @@
 | JNI 桥接 | C++ (JNI) | Java <-> C++ 互操作 |
 | 应用层 | Java (Android SDK, CameraX) | UI 与相机控制 |
 | 渲染层 | OpenGL ES 2.0/3.0 | AR 渲染与调试可视化 |
-| 构建工具 | CMake 3.22.1 (NDK r26.3), Gradle (AGP 9.2.1) | 编译与打包 |
+| 构建工具 | CMake 3.22.1 (NDK r27), Gradle (AGP 9.3.1) | 编译与打包 |
 
 ### 构建配置
 - **compileSdk**: 36 (Android 15)
-- **minSdk**: 23 (Android 6.0) / 21 (VtonaxAR 模块)
+- **minSdk**: 23 (Android 6.0) / 21 (MenthaAR 模块)
 - **targetSdk**: 37 (Android 16)
-- **NDK**: r26.3
-- **OpenCV**: 4.x (预编译 `.so`)
+- **NDK**: r27
+- **OpenCV**: 4.x (从源码编译)
 
 ## 3. 发展路线与愿景 (Roadmap & Vision)
 
@@ -60,7 +60,7 @@
 
 ### 当前阶段已实现的功能
 - [x] 基于 ORB-SLAM2 的完整单目 SLAM 管道
-- [x] 地图持久化（二进制 `.map` 格式）
+- [x] 地图持久化（二进制 `.bin` 格式）
 - [x] AR 平面检测与虚拟物体放置
 - [x] AR 信息持久化（`.arinfo` 格式）
 - [x] 多地图加载与切换

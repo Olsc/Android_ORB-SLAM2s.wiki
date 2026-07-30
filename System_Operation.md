@@ -24,7 +24,7 @@
 │  │ MapManager        │  │ 浏览器远程 SLAM        │  │
 │  └────────┬──────────┘  └────────────────────────┘  │
 ├───────────┼─────────────────────────────────────────┤
-│  JNI 层 (VtonaxAR 模块)                             │
+│  JNI 层 (MenthaAR 模块)                             │
 │  ┌────────▼──────────┐                              │
 │  │ native-lib.cpp    │                              │
 │  │ 图像预处理/下采样  │                              │
@@ -34,7 +34,7 @@
 │  │ AR 对象管理        │                              │
 │  └────────┬──────────┘                              │
 ├───────────┼─────────────────────────────────────────┤
-│  C++ 核心层 (VtonaxAR 模块)                         │
+│  C++ 核心层 (MenthaAR 模块)                         │
 │  ┌──────────────────────────────────────────────┐   │
 │  │  Tracking (主线程)                            │   │
 │  │   实时位姿估计 | 特征提取 | 局部地图跟踪       │   │
@@ -68,18 +68,18 @@
 | `utils` | `TouchHelper` | 触摸手势（拖动、缩放）处理 |
 | `compat` | `DeviceCompat_RokidGlass3` | Rokid Glass 3 设备兼容适配 |
 
-### 1.2 JNI 桥接层 (VtonaxAR 模块: `native-lib.cpp`)
+### 1.2 JNI 桥接层 (MenthaAR 模块: `native-lib.cpp`)
 
 **职责**: Java 与 C++ 核心的桥梁，统一管理全局状态。
 
 核心功能：
 - **图像预处理**: 半分辨率下采样（`cv::resize`，面积缩小为 1/4），消除图像畸变
 - **全局状态管理**: SLAM 系统指针、相机内参、平面对象、AR 对象列表、多地图数据
-- **线程安全**: 三把互斥锁 (`gSlamStateMutex`, `gMapDataMutex`, `gMapPointsMutex`) 保护并发访问
+- **线程安全**: 三把互斥锁 (`gSlamPtrLock`, `gMapDataMutex`, `gMapPointsMutex`) 保护并发访问
 - **地图切换**: 检测 SLAM 系统的地图 ID 变化，自动切换对应的 AR 场景信息
 - **SLAM 丢失恢复**: 自动检测 LOST 状态，超时（3 秒）后执行轻量级重置
 
-### 1.3 C++ 核心层 (VtonaxAR 模块)
+### 1.3 C++ 核心层 (MenthaAR 模块)
 
 **SLAM 主线程**:
 - `Tracking`: 实时位姿估计，处理每一帧图像，目标 30fps。
@@ -118,7 +118,7 @@ processImage() (native-lib.cpp)
    ├── cv::resize(image, imgSmall, 1/DOWNSCALE_FACTOR)
    │   将 1280x720 → 640x360 (面积 1/4)
    │
-   ├── gSlamStateMutex.lock()
+   ├── gSlamPtrLock.lock()
    │
    ├── slamSys->TrackMonocular(imgSmall, timestamp)
    │    ├── ORB 特征提取 (8 层金字塔)
@@ -128,7 +128,7 @@ processImage() (native-lib.cpp)
    │    └── return Tcw (4x4 位姿矩阵)
    │
    ├── vMPs = slamSys->GetTrackedMapPoints()
-   ├── gSlamStateMutex.unlock()
+   ├── gSlamPtrLock.unlock()
    │
    ├── 地图切换检测 (Map ID 变更)
    │   └── 自动切换 AR 上下文
@@ -391,7 +391,7 @@ should_draw = (status == OK)
 
 当 SLAM 不可用时，系统可降级为 3DoF 模式（仅旋转跟踪）：
 - 使用 `OrientationSensor`（Android 传感器框架）获取设备朝向
-- 独立的 `lib3dof.so` 库处理姿态解算
+- 独立的 `libMentha_3DOF.so` 库处理姿态解算
 - 在视角前方固定距离（默认为 5 米）放置 3DoF 立方体
 - 与 SLAM 模式可随时切换，互不干扰
 
