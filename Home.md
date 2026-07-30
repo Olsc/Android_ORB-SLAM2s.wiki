@@ -49,7 +49,10 @@ Android_ORB-SLAM2s/
 ├── app/                    # 主应用模块 (Java UI + OpenGL 渲染)
 │   └── src/main/java/com/orb/slam2s/
 │       ├── ui/             # Activity 与相机视图
-│       ├── rendering/      # OpenGL ES 2.0 渲染管线
+│       ├── rendering/      # OpenGL ES + Filament 渲染管线
+│       │   ├── gles/       # OpenGL 着色器与滤镜
+│       │   ├── render/     # AR 模型/立方体渲染器
+│       │   └── geometry/   # 平面几何体
 │       ├── server/         # 内置 Web 服务器
 │       ├── sensors/        # IMU/方向传感器
 │       ├── utils/          # 工具类
@@ -60,8 +63,11 @@ Android_ORB-SLAM2s/
 │       │   ├── native-lib.cpp    # JNI 桥接层
 │       │   ├── include/          # SLAM 核心头文件
 │       │   ├── src/              # SLAM 核心实现
-│       │   ├── Thirdparty/       # g2o, DBoW2, Eigen
+│       │   ├── Thirdparty/       # g2o, DBoW2, Eigen, srrg_hbst
+│       │   │   └── opencv/       # OpenCV 源码 (Git 子模块)
+│       │   ├── bridge/           # OpenCV 原生桥接
 │       │   ├── profiler/         # 性能分析器
+│       │   ├── ubuntu/           # 桌面端测试套件
 │       │   ├── Plane.cpp/.h      # 平面检测
 │       │   ├── Matrix.cpp/.h     # 矩阵运算
 │       │   ├── UIUtils.cpp/.h    # OpenGL 绘制工具

@@ -59,12 +59,21 @@
 | 包 | 类 | 职责 |
 |----|----|------|
 | `ui` | `ArCamUIActivity` | 主 Activity，相机初始化、UI 控制面板、Web 服务器管理 |
-| `ui` | `CameraGLView` | Camera2 预览视图 |
+| `ui` | `CameraGLView` | CameraX 预览视图 |
+| `ui` | `CameraGLViewBase` | 相机视图基类与帧回调接口 |
+| `ui` | `ModelActivity` | 独立的 3D 模型查看 Activity |
 | `ui` | `PrivacyConsentActivity` | 隐私协议同意页面 |
+| `ui` | `JoystickView` | AR 物体旋转摇杆控制 |
 | `rendering/gles` | `GLRootView` | OpenGL ES 根渲染视图 |
-| `rendering/render` | `ObjRendererWrapper` | OBJ 3D 模型渲染器 |
-| `rendering/obj` | `Plane` | 平面渲染对象 |
+| `rendering/gles` | `FilamentAspectSurfaceView` | Google Filament 3D 渲染表面 |
+| `rendering/gles` | `OrthoFilter` | 正交投影滤镜（相机画面渲染） |
+| `rendering/gles` | `BitmapTexture` | 位图纹理加载与缓存 |
+| `rendering/gles` | `GLAbsProgram` | OpenGL 着色器程序抽象 |
+| `rendering/render` | `ModelRendererWrapper` | GLB/glTF 3D 模型渲染器（Filament） |
+| `rendering/render` | `ThreeDofCubeRenderer` | 3DoF 模式立方体渲染 |
+| `rendering/geometry` | `Plain` | 平面几何体渲染 |
 | `server` | `WebServer` | 内置 HTTPS Web 服务器 |
+| `sensors` | `OrientationSensor` | 3DoF 方向传感器管理 |
 | `utils` | `TouchHelper` | 触摸手势（拖动、缩放）处理 |
 | `compat` | `DeviceCompat_RokidGlass3` | Rokid Glass 3 设备兼容适配 |
 
@@ -118,9 +127,11 @@ processImage() (native-lib.cpp)
    ├── cv::resize(image, imgSmall, 1/DOWNSCALE_FACTOR)
    │   将 1280x720 → 640x360 (面积 1/4)
    │
-   ├── gSlamPtrLock.lock()
+   ├── gSlamPtrLock.lock() — 仅拷贝指针（极短临界区）
+   ├── currentSlamSys = slamSys
+   ├── gSlamPtrLock.unlock()
    │
-   ├── slamSys->TrackMonocular(imgSmall, timestamp)
+   ├── currentSlamSys->TrackMonocular(imgSmall, timestamp)
    │    ├── ORB 特征提取 (8 层金字塔)
    │    ├── 位姿预测 (恒速模型 / 参考帧)
    │    ├── 局部地图跟踪
@@ -128,7 +139,6 @@ processImage() (native-lib.cpp)
    │    └── return Tcw (4x4 位姿矩阵)
    │
    ├── vMPs = slamSys->GetTrackedMapPoints()
-   ├── gSlamPtrLock.unlock()
    │
    ├── 地图切换检测 (Map ID 变更)
    │   └── 自动切换 AR 上下文

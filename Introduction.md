@@ -34,7 +34,7 @@
 | 核心算法 | C++11 (OpenCV, Eigen, g2o, DBoW2) | SLAM 核心 |
 | JNI 桥接 | C++ (JNI) | Java <-> C++ 互操作 |
 | 应用层 | Java (Android SDK, CameraX) | UI 与相机控制 |
-| 渲染层 | OpenGL ES 2.0/3.0 | AR 渲染与调试可视化 |
+| 渲染层 | OpenGL ES 2.0 + Google Filament 1.74 | AR 渲染 (GLB/glTF) 与调试可视化 |
 | 构建工具 | CMake 3.22.1 (NDK r27), Gradle (AGP 9.3.1) | 编译与打包 |
 
 ### 构建配置
