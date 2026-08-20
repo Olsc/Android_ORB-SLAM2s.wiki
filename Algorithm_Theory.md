@@ -1,264 +1,159 @@
 # 核心算法原理 (Core Algorithm Theory)
 
-本文档深入阐述 Android_ORB-SLAM2s 系统的数学基础与核心算法流程。内容涵盖视觉里程计、局部建图、回环检测、平面检测以及系统异步重定位的算法原理。
+本文档深入阐述 **Android_ORB-SLAM2s** 系统的数学基础、推导过程与核心算法流程。内容涵盖视觉里程计位姿优化、单目初始化、局部建图 BA、Sim3 闭环求解、SVD 平面检测以及后台异步全局重定位。
 
 ---
 
 ## 1. 符号约定
 
 | 符号 | 含义 |
-|------|------|
-| $\mathcal{F}_w$ | 世界坐标系 |
-| $\mathcal{F}_c$ | 相机坐标系 |
-| $\mathbf{K}$ | 相机内参矩阵 |
-| $\mathbf{T}_{cw} \in SE(3)$ | 从世界坐标系到相机坐标系的变换 |
-| $\mathbf{R} \in SO(3)$ | 旋转矩阵 |
-| $\mathbf{t} \in \mathbb{R}^3$ | 平移向量 |
-| $\mathbf{X}_w \in \mathbb{R}^3$ | 世界坐标系下的 3D 点 |
-| $\boldsymbol{\xi} \in \mathfrak{se}(3)$ | 李代数表示的位姿 |
+| :--- | :--- |
+| $\mathcal{F}_w$ | 世界坐标系 (World Frame) |
+| $\mathcal{F}_c$ | 相机坐标系 (Camera Frame) |
+| $\mathbf{K}$ | 相机内参矩阵 $\begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}$ |
+| $\mathbf{T}_{cw} \in SE(3)$ | 从世界坐标系到相机坐标系的变换矩阵 |
+| $\mathbf{R} \in SO(3)$ | 3x3 旋转矩阵 |
+| $\mathbf{t} \in \mathbb{R}^3$ | 3x1 平移向量 |
+| $\mathbf{X}_w \in \mathbb{R}^3$ | 世界坐标系下的 3D 点坐标 $[X_w, Y_w, Z_w]^T$ |
+| $\boldsymbol{\xi} \in \mathfrak{se}(3)$ | 位姿的李代数表示 |
+
+---
 
 ## 2. 视觉里程计与位姿跟踪 (Visual Odometry & Tracking)
 
 ### 2.1 针孔相机投影模型
 
-对于世界坐标系中的一点 $\mathbf{P}_w = [X_w, Y_w, Z_w]^T$，其在当前相机坐标系下的坐标 $\mathbf{P}_c = [X_c, Y_c, Z_c]^T$ 由刚体变换给出：
+对于世界坐标系中的 3D 点 $\mathbf{P}_w = [X_w, Y_w, Z_w]^T$，其在当前相机坐标系下的坐标 $\mathbf{P}_c = [X_c, Y_c, Z_c]^T$ 为：
 
-$$
-\mathbf{P}_c = \mathbf{R}_{cw} \mathbf{P}_w + \mathbf{t}_{cw}
-$$
+$$\mathbf{P}_c = \mathbf{R}_{cw} \mathbf{P}_w + \mathbf{t}_{cw}$$
 
-投影到像素平面：
+将 $\mathbf{P}_c$ 投影到归一化图像平面并相乘内参，得到像素平面坐标 $\mathbf{u} = [u, v]^T$：
 
-$$
-\mathbf{u} = \pi(\mathbf{P}_c) = \begin{bmatrix} f_x \frac{X_c}{Z_c} + c_x \\ f_y \frac{Y_c}{Z_c} + c_y \end{bmatrix}
-$$
+$$\mathbf{u} = \pi(\mathbf{P}_c) = \begin{bmatrix} f_x \frac{X_c}{Z_c} + c_x \\ f_y \frac{Y_c}{Z_c} + c_y \end{bmatrix}$$
 
-### 2.2 基于李代数的位姿优化
+### 2.2 基于李代数 $\mathfrak{se}(3)$ 的位姿优化
 
-跟踪线程通过最小化重投影误差（Reprojection Error）来优化当前帧的位姿 $\mathbf{T}_{cw}$：
+位姿跟踪的核心是最小化观测特征点与投影点之间的**重投影误差（Reprojection Error）**：
 
-$$
-\mathbf{e} = \mathbf{u}_{obs} - \pi(\mathbf{T}_{cw} \mathbf{P}_w)
-$$
+$$\mathbf{e} = \mathbf{u}_{obs} - \pi(\mathbf{T}_{cw} \mathbf{P}_w)$$
 
-对李代数 $\boldsymbol{\xi} \in \mathfrak{se}(3)$ 线性化。设扰动量为 $\delta \boldsymbol{\xi}$，误差函数的一阶泰勒展开为：
+使用左乘扰动模型对李代数 $\boldsymbol{\xi} \in \mathfrak{se}(3)$ 线性化。设扰动量为 $\delta \boldsymbol{\xi} = [\delta \mathbf{\rho}, \delta \boldsymbol{\phi}]^T$，一阶泰勒展开式为：
 
-$$
-\mathbf{e}(\boldsymbol{\xi} \oplus \delta \boldsymbol{\xi}) \approx \mathbf{e}(\boldsymbol{\xi}) + \mathbf{J} \delta \boldsymbol{\xi}
-$$
+$$\mathbf{e}(\boldsymbol{\xi} \oplus \delta \boldsymbol{\xi}) \approx \mathbf{e}(\boldsymbol{\xi}) + \mathbf{J} \delta \boldsymbol{\xi}$$
 
-其中雅可比矩阵 $\mathbf{J} = \frac{\partial \mathbf{e}}{\partial \delta \boldsymbol{\xi}}$ 为 $2 \times 6$ 矩阵：
+其中雅可比矩阵 $\mathbf{J} = \frac{\partial \mathbf{e}}{\partial \delta \boldsymbol{\xi}} \in \mathbb{R}^{2 \times 6}$ 为：
 
-$$
-\mathbf{J} = -\begin{bmatrix}
-\frac{f_x}{Z'} & 0 & -\frac{f_x X'}{Z'^2} & -\frac{f_x X' Y'}{Z'^2} & f_x (1 + \frac{X'^2}{Z'^2}) & -\frac{f_x Y'}{Z'} \\
-0 & \frac{f_y}{Z'} & -\frac{f_y Y'}{Z'^2} & -f_y (1 + \frac{Y'^2}{Z'^2}) & \frac{f_y X' Y'}{Z'^2} & \frac{f_y X'}{Z'}
-\end{bmatrix}
-$$
+$$\mathbf{J} = -\begin{bmatrix}
+\frac{f_x}{Z_c} & 0 & -\frac{f_x X_c}{Z_c^2} & -\frac{f_x X_c Y_c}{Z_c^2} & f_x \left(1 + \frac{X_c^2}{Z_c^2}\right) & -\frac{f_x Y_c}{Z_c} \\
+0 & \frac{f_y}{Z_c} & -\frac{f_y Y_c}{Z_c^2} & -f_y \left(1 + \frac{Y_c^2}{Z_c^2}\right) & \frac{f_y X_c Y_c}{Z_c^2} & \frac{f_y X_c}{Z_c}
+\end{bmatrix}$$
 
-其中 $[X', Y', Z']^T = \mathbf{R} \mathbf{X}_j + \mathbf{t}$。系统使用 Levenberg-Marquardt 算法迭代求解：
+系统采用 **Levenberg-Marquardt (LM)** 算法求解高斯-牛顿增量方程：
 
-$$
-(\mathbf{H} + \lambda \mathbf{I}) \delta \boldsymbol{\xi} = -\mathbf{b}
-$$
+$$(\mathbf{H} + \lambda \mathbf{I}) \delta \boldsymbol{\xi} = -\mathbf{b}$$
+
+其中 $\mathbf{H} = \sum \mathbf{J}^T \boldsymbol{\Sigma}^{-1} \mathbf{J}$，$\mathbf{b} = \sum \mathbf{J}^T \boldsymbol{\Sigma}^{-1} \mathbf{e}$。
+
+---
 
 ### 2.3 恒速运动模型 (Constant Velocity Motion Model)
 
-假设短时间内相机速度恒定，利用上一帧的速度 $\mathbf{V}_{k-1}$ 预测当前帧位姿：
+在帧间连续运动假设下，上一帧的相机速度 $\mathbf{V}_{k-1}$ 保持恒定：
 
-$$
-\tilde{\mathbf{T}}_{cw, k} = \mathbf{V}_{k-1} \mathbf{T}_{cw, k-1}
-$$
+$$\tilde{\mathbf{T}}_{cw, k} = \mathbf{V}_{k-1} \mathbf{T}_{cw, k-1}, \quad \text{其中 } \mathbf{V}_{k-1} = \mathbf{T}_{cw, k-1} \mathbf{T}_{cw, k-2}^{-1}$$
 
-若跟踪成功，则更新速度 $\mathbf{V}_{k} = \mathbf{T}_{cw, k} \mathbf{T}_{cw, k-1}^{-1}$。
+优化成功后更新速度 $\mathbf{V}_k$；若恒速模型匹配内点数不足，系统回退至**参考关键帧跟踪**模式。
 
-### 2.4 参考关键帧跟踪 (Reference KeyFrame Tracking)
+---
 
-若恒速模型失效（如运动骤变或跟丢后重找回），改为与最近的关键帧进行 BoW 加速匹配，通过 PnP 求解位姿。
+### 2.4 EPnP 算法与单目初始化
 
-### 2.5 重定位 (Relocalization)
+#### EPnP 求解
+EPnP (Efficient PnP) 将 $n$ 个 3D 地图点表达为 4 个虚拟控制点 $\mathbf{C}_j^w$ ($j=1..4$) 的加权线性组合：
 
-当跟踪丢失时，系统进入重定位模式：
-1. **候选检索**: 利用 DBoW2 词袋库检索与当前帧相似的历史关键帧
-2. **EPnP + RANSAC**: 对每个候选关键帧，使用 Efficient PnP 算法结合 RANSAC 求解位姿
-3. **位姿优化**: 对内点进行非线性优化，若内点数足够（>50），则重定位成功
+$$\mathbf{P}_i^w = \sum_{j=1}^4 \alpha_{ij} \mathbf{C}_j^w, \quad \text{满足 } \sum_{j=1}^4 \alpha_{ij} = 1$$
 
-### 2.6 EPnP 算法
+在相机坐标系下仍保持该系数不变。构建约束矩阵 $\mathbf{M} \mathbf{x} = \mathbf{0}$ 后通过 SVD 闭式解求得控制点相机坐标，进而恢复出位姿 $\mathbf{R}, \mathbf{t}$。
 
-EPnP 将 $n$ 个 3D 点表示为 4 个控制点 $\mathbf{C}_j^w$ 的加权和：
+#### 单目初始化 (Monocular Initialization)
+单目初始化阶段并行求解**单应性矩阵 $\mathbf{H}_{21}$**（假设场景为平面）与**基础矩阵 $\mathbf{F}_{21}$**（假设场景非平面）：
 
-$$
-\mathbf{P}_i^w = \sum_{j=1}^4 \alpha_{ij} \mathbf{C}_j^w, \quad \sum_{j=1}^4 \alpha_{ij} = 1
-$$
+$$S_H = \sum_i \rho\left(d^2(\mathbf{x}_{2i}, \mathbf{H}_{21} \mathbf{x}_{1i})\right) + \rho\left(d^2(\mathbf{x}_{1i}, \mathbf{H}_{21}^{-1} \mathbf{x}_{2i})\right)$$
 
-在相机坐标系下该关系保持不变，结合投影约束构建线性方程组 $\mathbf{M}\mathbf{x} = \mathbf{0}$，通过 SVD 求解控制点在相机坐标系下的坐标，进而恢复 $\mathbf{R}$ 和 $\mathbf{t}$。
+根据结构评分比率 $R_H = \frac{S_H}{S_H + S_F}$：若 $R_H > 0.40$，选择 Homography 恢复 $\mathbf{R}, \mathbf{t}$；否则选择 Fundamental 矩阵。通过三角化（Triangulation）恢复出初始地图点。
 
-### 2.7 单目初始化 (Monocular Initialization)
+---
 
-系统并行计算单应性矩阵 $\mathbf{H}_{21}$ 和基础矩阵 $\mathbf{F}_{21}$，通过评分选择最优模型：
-
-$$
-S_M = \sum_i (\rho(d^2(\mathbf{x}_{2i}, M \mathbf{x}_{1i})) + \rho(d^2(\mathbf{x}_{1i}, M^{-1} \mathbf{x}_{2i})))
-$$
-
-若 $S_H / (S_H + S_F) > 0.40$ 选择 Homography，否则选择 Fundamental。
-
-### 2.8 仅定位模式 (Localization Only)
-
-通过 `ActivateLocalizationMode()` 可停用 LocalMapping 线程，系统仅利用现有地图进行位姿估计，不插入新关键帧。适用于地图已构建完成的 AR 导航场景。
-
-## 3. 局部建图 (Local Mapping)
+## 3. 局部建图与 BA (Local Mapping)
 
 ### 3.1 共视关系图 (Covisibility Graph)
 
-- **节点**: 关键帧 (KeyFrame)
-- **边**: 两个关键帧观测到超过 15 个相同的地图点则存在边，权重 = 共享点数
-- 所有局部操作限制在共视关系最强的邻域内，保证复杂度与地图规模无关 $O(1)$
+为了保证移动端计算复杂度不随地图扩大而无限增长，系统的局部优化严格限定在共视关系图（Covisibility Graph）局部邻域内：
+- **节点**: 关键帧 KeyFrame
+- **边**: 两个关键帧若共同观测到超过 15 个相同地图点，则建立一条边，权重等于共享地图点数量。
 
 ### 3.2 局部光束法平差 (Local Bundle Adjustment)
 
-优化局部关键帧集合 $\mathcal{K}_L$ 和局部地图点集合 $\mathcal{P}_L$ 的重投影误差：
+局部 BA 优化局部关键帧集合 $\mathcal{K}_L$ 的位姿以及被它们观测到的局部地图点集合 $\mathcal{P}_L$：
 
-$$
-E = \sum_{i \in \mathcal{K}_L} \sum_{j \in \mathcal{P}_L} \rho \left( \| \mathbf{x}_{ij} - \pi(\mathbf{T}_{cw,i} \mathbf{X}_{w,j}) \|_{\Sigma_{ij}}^{2} \right)
-$$
+$$\min_{\mathbf{T}_i, \mathbf{X}_j} \sum_{i \in \mathcal{K}_L} \sum_{j \in \mathcal{P}_L} \rho \left( \left\| \mathbf{x}_{ij} - \pi(\mathbf{T}_i \mathbf{X}_j) \right\|_{\boldsymbol{\Sigma}_{ij}}^2 \right)$$
 
-- $\rho(\cdot)$: Huber 鲁棒核函数
+使用 Huber 鲁棒核函数 $\rho(\cdot)$ 抑制误匹配离群点的影响。
 
-### 3.3 关键帧剔除策略
-
-严格的冗余检测机制：如果一个关键帧中 90% 以上的地图点能被至少 3 个其他关键帧（在相同或更精细尺度上）观测到，则标记为冗余并剔除。
-
-### 3.4 地图资源上限管理
-
-系统通过 `Config.h` 中的硬限制防止内存无限增长：
-
-| 参数 | 值 | 说明 |
-|------|-----|------|
-| `MAX_KEYFRAMES` | 2000 | 最大关键帧数 |
-| `MAX_MAPPOINTS` | 10000 | 最大地图点数 |
-| `TRACKING_MAX_LOCAL_MAP_POINTS` | 5000 | 局部地图点上限 |
-
-超限时从最早的数据开始批量剔除。
+---
 
 ## 4. 回环检测与 Sim3 优化 (Loop Closing)
 
-### 4.1 回环检测
+### 4.1 Sim3 相似变换求解
 
-1. **BoW 检索**: 查询数据库，寻找与当前关键帧相似度高的候选
-2. **共视一致性验证**: 要求候选帧及其共视组的时间连续性和几何一致性至少 3 级
-3. **Sim3 几何验证**: 对满足条件的候选帧进行 Sim3 求解
+单目 SLAM 存在不可避免的尺度漂移（Scale Drift），闭环时需要求解 7 自由度的 $Sim(3)$ 变换：
 
-### 4.2 Sim3 优化
+$$\mathbf{S} = \begin{bmatrix} s\mathbf{R} & \mathbf{t} \\ \mathbf{0} & 1 \end{bmatrix} \in Sim(3)$$
 
-单目 SLAM 存在尺度漂移，需要使用 7 自由度相似变换：
+闭环线程利用 **Horn 闭式算法**求解四元数与尺度 $s$：
+1. 计算两组 3D 匹配点集的质心 $\boldsymbol{\mu}_1, \boldsymbol{\mu}_2$
+2. 去质心化得到 $\mathbf{P}'_i, \mathbf{Q}'_i$
+3. 构造 4x4 协方差对称矩阵 $\mathbf{N}$，其最大特征值对应的特征向量即为最优旋转四元数 $q$
+4. 闭式解计算尺度因子 $s = \sqrt{\frac{\sum \|\mathbf{Q}'_i\|^2}{\sum \|\mathbf{P}'_i\|^2}}$
 
-$$
-\mathbf{S} = \begin{bmatrix} s\mathbf{R} & \mathbf{t} \\ \mathbf{0} & 1 \end{bmatrix} \in Sim(3)
-$$
+### 4.2 本质图优化 (Essential Graph Optimization)
 
-使用 Horn 方法（四元数闭式解）进行初始估计：
-1. 计算质心，去质心化
-2. 构造协方差矩阵 $\mathbf{H} = \sum \mathbf{P}'_i (\mathbf{Q}'_i)^T$
-3. SVD 分解获取旋转矩阵 $\mathbf{R}$
-4. 计算尺度因子 $s$
-5. 计算平移向量 $\mathbf{t}$
+闭环确定后，将 $Sim(3)$ 误差沿着本质图（包含生成树、共视边权重 > 100 及闭环边）传播，仅优化关键帧位姿，极快地修正全局轨迹与尺度。
 
-### 4.3 全局位姿图优化 (Essential Graph Optimization)
+---
 
-闭环成功后，对本质图进行全局优化。本质图 = 生成树 + 强共视边（权重 > 100）+ 闭环边。仅优化关键帧位姿（不优化地图点），快速修正整个地图的尺度与轨迹。
+## 5. 基于 SVD 的环境平面检测 (Plane Detection)
 
-## 5. 平面检测 (Plane Detection)
+为了将 3D AR 虚拟模型稳定放置在桌面或地面上，系统内置了高效的平面拟合算法：
 
-专为 AR 虚拟物体放置设计，基于 SVD 分解的平面拟合算法。
-
-### 5.1 算法流程
-
-1. **点云筛选**: 获取当前帧可见的地图点集合
-2. **RANSAC 拟合**: 随机采样 3 点确定平面，统计内点数，迭代 50 次寻找最优模型 $ax+by+cz+d=0$
-3. **SVD 精炼**: 对内点集构建矩阵 $\mathbf{A} \in \mathbb{R}^{N \times 4}$，进行 SVD 分解 $\mathbf{A} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$，最优平面参数为 $\mathbf{V}$ 中最小奇异值对应的列向量
-4. **坐标系构建**: 利用 Rodrigues 公式（$\mathfrak{so}(3)$ 到 $SO(3)$ 的指数映射）构建从世界坐标系到平面坐标系的变换矩阵
-
-### 5.2 坐标系对齐
-
-构建平面坐标系 $\mathbf{T}_{pw}$，使法向量 $\vec{n}$ 对齐到 Y 轴：
-
-1. 计算旋转轴: $\mathbf{v} = \vec{n} \times \vec{up}$
-2. 计算旋转角: $\theta = \arctan2(\|\mathbf{v}\|, \vec{n} \cdot \vec{up})$
-3. 使用 Rodrigues 公式计算旋转矩阵: $\mathbf{R} = \mathbf{I} + \sin\theta [\mathbf{k}]_{\times} + (1-\cos\theta) [\mathbf{k}]_{\times}^2$
-
-### 5.3 平面追踪
-
-- 每次检测到新平面时，设置 `planeLoadedFromMap = false`（手动检测标记）
-- 当从地图加载平面时，`planeLoadedFromMap = true`，此时需要对齐成功才能显示 AR
-- `Recompute()` 方法可在 SLAM 地图更新后重新计算平面参数
-
-## 6. 异步全局重定位 (Async Global Relocalization)
-
-这是本项目的核心创新之一，通过在后台独立线程持续运行全局重定位，实现当前 SLAM 坐标系与加载地图坐标系的无缝对齐。
-
-### 6.1 参考缓存构建
-
-加载地图后，系统需要构建高效的索引结构以支持快速重定位：
-
-**倒排索引** (`mRefInverted`):
 ```
-WordID → [MapPoint_Index_1, MapPoint_Index_2, ...]
+地图点云集合 {P_i}
+      │
+      ▼  1. RANSAC 采样 3 点拟合平面方程 ax + by + cz + d = 0 (迭代 50 次)
+获得最优化内点集 {P_inlier}
+      │
+      ▼  2. 构建协方差矩阵 A ∈ R^(N x 4)
+SVD 分解: A = U Σ V^T
+      │
+      ▼  3. V 矩阵中最小奇异值对应的列向量即为精确平面法向量 n = [a, b, c, d]^T
+Rodrigues 公式对齐
+      │
+      ▼  4. 旋转平面法向量 n 至坐标轴 Y 轴，构建 T_pw 变换矩阵
 ```
-基于视觉词汇的哈希表，将每个 DBoW2 词汇映射到拥有该词汇的地图点。
 
-**空间网格索引** (`mRefGrid`):
-```
-3D Grid Cells (默认 10m/格)
-→ [Center, Radius] 包围盒内的候选点列表
-```
-空间划分索引，支持圆形范围的精确过滤。
+使用 Rodrigues 公式计算旋转矩阵：
+$$\mathbf{R}_{pw} = \mathbf{I} + \sin\theta [\mathbf{k}]_{\times} + (1 - \cos\theta) [\mathbf{k}]_{\times}^2$$
+其中 $\mathbf{k} = \frac{\mathbf{n} \times \mathbf{u}_y}{\|\mathbf{n} \times \mathbf{u}_y\|}$ 为旋转轴，$\theta = \arccos(\mathbf{n} \cdot \mathbf{u}_y)$ 为旋转角。
 
-**参考快照** (`mRefSnapshots`):
-```cpp
-struct RefMPSnapshot {
-    cv::Point3f Pw;     // 世界坐标
-    float minD, maxD;   // 深度范围
-    int mapId;          // 地图 ID
-};
-```
-不可变快照，避免后台线程与 SLAM 主线程的竞态条件。
+---
 
-### 6.2 PnP 求解优化 (`SolvePnPSafe`)
+## 6. 异步全局重定位算法 (Async Global Relocalization)
 
-封装 OpenCV 的 `solvePnPRansac`，增加额外鲁棒性检查：
-- NaN/Inf 检查: 严格检查 3D 点和 2D 点数值有效性
-- 最小点数限制: 至少 6 个点才进行 RANSAC 求解
-- 精度提升: 强制使用 `CV_64F` (double) 内部计算
-- 策略分级: $N < 4$ 直接返回失败；$N < 6$ 跳过 RANSAC 仅做最小二乘；$N \ge 6$ 启用 RANSAC
+当在移动端加载已有 `.bin` 地图后，系统启动 `GlobalReloc` 后台线程：
 
-### 6.3 快照与绑定机制
-
-- **生产**: 主线程将帧描述子、关键点、位姿打包为快照（原子序列号 `mSnapSeqProduced`）
-- **消费**: 后台线程获取最新快照进行匹配求解
-- **绑定**: 对齐成功后，主线程将加载地图点投影到当前帧（`BindLoadedMapPointsUsingSnapshots`），每帧最多绑定 50 点
-
-## 7. 安全地图重置 (Safe Map Reset)
-
-`Reset(bool bKeepMap)` 支持两种重置模式：
-
-| 模式 | 行为 |
-|------|------|
-| `Reset(false)` | 完全重置：清空所有地图数据和跟踪状态 |
-| `Reset(true)` | 轻量重置：仅清除跟踪状态（位姿、局部地图），保留所有加载的地图点 |
-
-轻量重置适用于跟踪丢失后快速恢复，JNI 层结合 `LOST_RESET_TIMEOUT`（3 秒）自动触发。
-
-## 8. 参数配置体系
-
-项目使用 `Config.h` 头文件统一管理所有运行时参数，替代了原始 ORB-SLAM2 的 YAML 文件方式。主要参数分组：
-
-| 分组 | 关键参数 | 默认值 |
-|------|---------|-------|
-| 相机内参 | fx, fy, cx, cy | 640, 640, 320, 180 |
-| ORB 特征 | nFeatures, scaleFactor, nLevels | 1000, 1.2, 8 |
-| 闭环检测 | minFrames, minMatches | 10, 20 |
-| 优化器 | Huber 阈值, 卡方阈值 | 2.448, 5.991 |
-| 地图限制 | maxKFs, maxMPs | 2000, 10000 |
-| 系统运行 | FPS, 下采样因子 | 30, 2.0 |
-| 平面检测 | RANSAC 迭代 | 50 |
+1. **倒排索引快照 (Inverted Index Snapshot)**:
+   根据 DBoW2 字典树建立 `WordID -> List<MapPoint*>` 倒排索引，使得全局搜索复杂度从 $O(N)$ 降至 $O(1)$。
+2. **安全 PnP 校验 (`SolvePnPSafe`)**:
+   强制要求 3D-2D 匹配点数 $N \ge 6$ 才启动 EPnP + RANSAC；计算过程使用 `double` 精度的矩阵解算，防止移动端单精度浮点溢出导致的 NaN 异常。
+3. **快照投影绑定 (`BindLoadedMapPointsUsingSnapshots`)**:
+   重定位成功后，主线程将载入地图中的地图点按投影关系绑定到当前帧，每帧控制最多绑定 50 个点，平滑实现地图融合。

@@ -1,89 +1,115 @@
-# 项目介绍与愿景 (Project Introduction & Vision)
+# 项目介绍与技术规格 (Introduction & Specifications)
 
 ## 1. 项目概述 (Overview)
 
-**Android_ORB-SLAM2s** 是一个专为 Android 平台打造的轻量化空间计算与增强现实（AR）应用。本项目在经典的 ORB-SLAM2 框架基础上进行了深度改造与优化，旨在使用**单目摄像头**在移动端有限的计算资源下，实现鲁棒的 6DoF 轨迹跟踪、稀疏环境重建、实时平面检测以及多地图管理等功能。
+**Android_ORB-SLAM2s**（项目代号：**MenthaAR**）是一个专为 Android 移动平台设计的高性能、轻量化空间计算与增强现实（AR）框架。
 
-本系统不仅仅是一个 SLAM 算法库，更是一个完整的空间计算解决方案，集成了地图持久化、异步重定位、多地图加载与切换、AR 场景恢复、远程 Web 访问等实用功能。
+本项目在经典的 ORB-SLAM2 视觉 SLAM 算法的基础上进行了深度工程重构与算法优化。旨在利用移动设备标准的**单目摄像头**，在有限的 CPU 与内存资源限制下，实现稳定可靠的 6DoF 轨迹跟踪、稀疏环境点云重建、平面检测拟合、地图持久化存储以及多地图异步融合。
 
-### 核心能力 (Key Capabilities)
+此外，项目创新性地引入了**双进程开源许可证隔离架构**，通过 Android IPC（Binder + Ashmem 共享内存）机制，使 upper-level UI 与 3D AR 渲染引擎能够以商业友好的 **Apache-2.0** 许可证开发，同时严格保护 SLAM 算法核心的 **GPL-3.0** 开源协议边界。
 
-- **高精度定位**: 基于李代数的位姿优化与光束法平差（BA），提供亚像素级的跟踪精度。
-- **移动端极致优化**: 半分辨率下采样（面积 1/4）、SIMD 指令集加速、编译期计算、内存预分配。
-- **多地图管理**: 支持同时加载多个独立地图，动态切换与增量追加，适用于大规模空间。
-- **异步重定位**: 独立的背景重定位线程，使用 BoW + EPnP + 平滑对齐算法实现坐标系无缝对齐。
-- **AR 平面检测**: 基于 SVD 分解的平面拟合算法，支持虚拟物体的稳定放置与交互。
-- **AR 场景持久化**: 平面与虚拟物体的状态独立保存于 `.arinfo` 文件，重定位后自动恢复。
-- **地图元数据管理**: 每张地图附带 JSON 元数据（关键帧数、地图点数、创建时间、文件大小等）。
-- **远程 SLAM 访问**: 内置 HTTPS Web 服务器，支持浏览器远程调用 SLAM 功能。
-- **3DoF 独立模式**: 当 SLAM 丢失或关闭时，可降级为 3DoF 方向跟踪，保持基本空间感知。
-- **SLAM 运行时开关**: 支持运行中动态启用/禁用 SLAM，灵活管理功耗。
-- **点云显示控制**: 可随时切换绿色点云（全地图）和蓝色点云（当前跟踪）的显示。
+---
 
-## 2. 技术规格 (Technical Specifications)
+## 2. 核心能力 (Key Capabilities)
 
-### 平台与硬件
-- **支持平台**: Android 7.0 (API Level 24) 及以上，推荐 Android 10+。
-- **CPU 架构**: armeabi-v7a, arm64-v8a（NEON 强制启用）。
-- **推荐硬件**: Snapdragon 835 / Kirin 970 或更高性能处理器，至少 4GB RAM。
-- **Camera**: 支持 Camera2 API 的后置摄像头。
+- **6DoF 高精度跟踪**:
+  基于李代数 $\mathfrak{se}(3)$ 的位姿优化与局部光束法平差（Local BA），提供亚像素级重投影精度的位姿估计。
+- **进程隔离与双许可证管理**:
+  应用层（`app`）与 SLAM 引擎（`MenthaAR`）分布在独立的 Android OS 进程中，利用 Binder AIDL 配合 Ashmem/memfd 共享内存实现零拷贝数据传输。
+- **Ashmem 零拷贝图像与渲染管线**:
+  UI 进程将图像数据写入共享内存双缓冲区，SLAM 进程异步消费；SLAM 输出的矩阵、点云与状态标志直接写入 SharedMemory Header，UI 渲染线程无 Binder 开销直接读取。
+- **Google Filament 原生 3D AR 渲染**:
+  集成 Google Filament 1.74 渲染管线，支持加载标准 `.glb` / `.gltf` 3D 模型，支持物理光照、手势缩放、拖拽移动以及虚拟摇杆旋转。
+- **环境平面检测与 AR 结合**:
+  基于 RANSAC 算法与 SVD 矩阵分解求解最佳拟合平面，自动将 AR 坐标系对齐至现实水平面。
+- **场景地图持久化与加载恢复**:
+  支持将 SLAM 关键帧与地图点打包保存为二进制 `.bin` 文件，配合保存平面与 AR 模型状态的 `.arinfo` 文件以及描述性元数据 `.json` 文件，实现一次建图、多次加载。
+- **异步后台重定位 (Async Global Relocalization)**:
+  独立的 `GlobalReloc` 后台线程持续进行 BoW 倒排索引检索与 EPnP 姿态解算，配合指数移动平均（EMA）平滑对齐算法，载入地图后无需手动干预即可自动完成坐标系融合。
+- **暗帧/质量异常过滤**:
+  内置曝光与图像质量检测，在环境过暗或画面严重模糊时自动跳过 SLAM 处理，防止跟踪线程异常阻塞或离群。
+- **3DoF 独立降级模式**:
+  在 SLAM 丢失或关闭时，自动支持降级至基于设备方向传感器（Rotation Vector / Accelerometer + Magnetometer）的 3DoF 方向跟踪模式。
 
-### 开发技术栈
-| 层级 | 技术 | 用途 |
-|------|------|------|
-| 核心算法 | C++11 (OpenCV, Eigen, g2o, DBoW2) | SLAM 核心 |
-| JNI 桥接 | C++ (JNI) | Java <-> C++ 互操作 |
-| 应用层 | Java (Android SDK, CameraX) | UI 与相机控制 |
-| 渲染层 | OpenGL ES 2.0 + Google Filament 1.74 | AR 渲染 (GLB/glTF) 与调试可视化 |
-| 构建工具 | CMake 3.22.1 (NDK r27), Gradle (AGP 9.3.1) | 编译与打包 |
+---
 
-### 构建配置
-- **compileSdk**: 36 (Android 15)
-- **minSdk**: 23 (Android 6.0) / 21 (MenthaAR 模块)
-- **targetSdk**: 37 (Android 16)
-- **NDK**: r27
-- **OpenCV**: 4.x (从源码编译)
+## 3. 技术规格 (Technical Specifications)
 
-## 3. 发展路线与愿景 (Roadmap & Vision)
+### 3.1 平台与构建环境
 
-### 技术定位：本地 SLAM 与云端 VPS 的协同
+| 配置项 | 规格 / 版本 | 说明 |
+| :--- | :--- | :--- |
+| **支持平台** | Android 7.0 (API Level 24) 及以上 | 推荐 Android 10+ (API Level 29+) |
+| **CPU 架构** | `arm64-v8a`, `armeabi-v7a` | 强制开启 ARM NEON SIMD 指令加速 |
+| **compileSdk** | 36 (Android 15) | 最新的 Android SDK 编译目标 |
+| **targetSdk** | 37 (Android 16) | 适配最新 Android 系统行为 |
+| **minSdk** | 23 (`app`) / 21 (`MenthaAR`) | 兼顾低版本设备兼容性 |
+| **Android NDK** | NDK r27 (`27.0.12077973`) | 支持 C++17 / C++11 特性 |
+| **Build Tools** | AGP 9.3.1, CMake 3.22.1 | Gradle 高效自动化构建 |
 
-当前空间计算领域的技术路线主要分为"本地方案"与"云端方案"：
+### 3.2 技术栈组成
 
-1.  **本地方案 (Local SLAM)**:
-    无需网络依赖，隐私安全性高，响应延迟极低（毫秒级）。作为基础定位单元，解决中小范围内的即时定位与建图需求。本项目目前专注于打磨极致的本地方案。
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           应用与渲染层 (app)                            │
+│   Java 8+ | AndroidX | CameraX | Google Filament 1.74 | OpenGL ES 2.0    │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │  Binder AIDL (ISlamService)
+                                     │  Ashmem / memfd Shared Memory
+┌────────────────────────────────────▼────────────────────────────────────┐
+│                         SLAM 引擎与算法层 (MenthaAR)                     │
+│   C++11/17 | Native JNI | OpenCV 4.x | Eigen3 | g2o | DBoW2 | srrg_hbst  │
+└─────────────────────────────────────────────────────────────────────────┘
+```
 
-2.  **云端方案 (Cloud VPS)**:
-    大场景下，本地设备无法存储海量地图数据。未来将通过云端视觉定位系统（VPS）进行大范围空间校正。SLAM 提供连续平滑轨迹，VPS 提供绝对地理坐标校正。
+---
 
-**发展愿景**: 先打造鲁棒高效的 Android 本地 SLAM 系统，积累核心算法资产；未来通过标准化接口接入云端 VPS 服务，实现从"房间级"到"城市级"的空间计算能力跨越。
+## 4. 软件许可证架构 (License Architecture)
 
-### 当前阶段已实现的功能
-- [x] 基于 ORB-SLAM2 的完整单目 SLAM 管道
-- [x] 地图持久化（二进制 `.bin` 格式）
-- [x] AR 平面检测与虚拟物体放置
-- [x] AR 信息持久化（`.arinfo` 格式）
-- [x] 多地图加载与切换
-- [x] 异步后台重定位（无缝地图融合）
-- [x] 动态分辨率适配（支持任意相机分辨率）
-- [x] SLAM 运行开关与点云显示控制
-- [x] 内置 Web 服务器（远程 SLAM 访问）
-- [x] 3DoF 独立跟踪模式
-- [x] 隐私协议与用户引导
-- [x] 设备兼容性处理（如 Rokid Glass 3）
-- [x] Ubuntu/Desktop 构建支持
-- [x] 性能分析器工具（Chrome Trace 格式）
+为解决传统 GPLv3 协议开源 SLAM 框架在商业应用集成中的兼容性难题，本项目采用了基于 Android OS 进程隔离的通信架构：
 
-### 未来规划
-- [ ] 稠密/半稠密地图重建
-- [ ] 基于深度学习的特征点提升
-- [ ] 多传感器融合（IMU + 视觉的紧耦合）
-- [ ] 语义 SLAM（物体识别与场景理解）
-- [ ] AR 云锚点（Cloud Anchor）支持
+```
++---------------------------------------------------+
+|               [ Process A: UI Process ]           |
+|  - Module: app                                    |
+|  - License: Apache License 2.0                     |
+|  - Components: UI Activity, CameraX Preview,      |
+|                Filament 3D Renderer, MapManager   |
++-------------------------+-------------------------+
+                          |
+              IPC (Binder AIDL + Ashmem)
+                          |
++-------------------------v-------------------------+
+|             [ Process B: :slam_engine ]           |
+|  - Module: MenthaAR                               |
+|  - License: GNU General Public License v3.0       |
+|  - Components: SlamService, NativeHelper, JNI,    |
+|                ORB-SLAM2 Engine (C++), g2o, DBoW2 |
++---------------------------------------------------+
+```
 
-## 4. 适用场景 (Use Cases)
+- **隔离原则**: 两个模块编译生成独立的 APK/Service 实体，运行于操作系统完全独立的进程上下文（`:slam_engine` 独立进程）。
+- **通信通道**: 进程间仅通过 Android 系统标准的 Binder 接口 (`ISlamService.aidl`) 交换控制命令，并通过共享内存句柄 (`ParcelFileDescriptor`) 共享内存块，符合开源法律对独立程序的判定标准。
 
-- **增强现实 (AR) 游戏与营销**: 在真实桌面上放置虚拟角色、家具，实现虚实遮挡与交互。地图持久化支持同一场景多次体验。
-- **室内导航与定位**: 商场、博物馆、机场等 GPS 拒止环境下的手机端高精度导览。多地图切换支持不同楼层/区域。
-- **低成本的机器人/无人机**: 为扫地机器人、巡检无人机提供不需要昂贵激光雷达的视觉里程计方案。
-- **远程巡检与协作**: 通过内置 Web 服务器，远程浏览器即可使用 SLAM 功能，无需安装 APK。
+---
+
+## 5. 开发路线图与完成状态 (Roadmap & Status)
+
+### 已实现核心功能
+- [x] 纯单目 6DoF 稀疏点云 SLAM 跟踪与建图
+- [x] 基于双进程 IPC (AIDL + Ashmem) 的许可证隔离架构
+- [x] 地图与 AR 场景数据持久化（`.bin` + `.arinfo` + `.json`）
+- [x] 后台异步全局重定位与平滑坐标系对齐
+- [x] 基于 Google Filament 1.74 的高质量 3D 模型（`.glb` / `.gltf`）渲染与手势交互
+- [x] 基于 SVD 的环境平面检测与姿态校准
+- [x] 3DoF 独立传感器跟踪模式
+- [x] 多地图管理与追加加载
+- [x] 暗帧/低质量帧自动过滤与超长丢帧重置保护
+- [x] 汇编指令级内嵌二进制资源（ORB 词汇表与 LUT 零 IO 加载）
+- [x] Chrome Trace 格式性能分析器 (`MenthaProfiler`)
+
+### 未来发展规划
+- [ ] 密集/半密集点云重建扩展
+- [ ] IMU 惯性导航紧耦合 (VIO) 支持
+- [ ] SLAM 降采样与自适应噪声控制机制
+- [ ] Unity3D 引擎插件适配与桥接
