@@ -130,26 +130,26 @@ $$\mathbf{S} = \begin{bmatrix} s\mathbf{R} & \mathbf{t} \\ \mathbf{0} & 1 \end{b
 
 ## 5. 基于 SVD 的环境平面检测 (Plane Detection)
 
-为了将 3D AR 虚拟模型稳定放置在桌面或地面上，系统内置了高效的平面拟合算法：
+为了将 3D AR 虚拟模型稳定放置在桌面或地面上，系统内置了高效的平面拟合与对齐算法：
 
-```
-地图点云集合 {P_i}
-      │
-      ▼  1. RANSAC 采样 3 点拟合平面方程 ax + by + cz + d = 0 (迭代 50 次)
-获得最优化内点集 {P_inlier}
-      │
-      ▼  2. 构建协方差矩阵 A ∈ R^(N x 4)
-SVD 分解: A = U Σ V^T
-      │
-      ▼  3. V 矩阵中最小奇异值对应的列向量即为精确平面法向量 n = [a, b, c, d]^T
-Rodrigues 公式对齐
-      │
-      ▼  4. 旋转平面法向量 n 至坐标轴 Y 轴，构建 T_pw 变换矩阵
-```
+1. **RANSAC 采样拟合平面**：
+   从地图点云集合 $\{ \mathbf{P}_i \}$ 中随机采样 3 个点，迭代 50 次拟合平面方程：
+   $$a X + b Y + c Z + d = 0$$
+   选取内点数量最多的结果，得到最优化内点集 $\{ \mathbf{P}_{\text{inlier}} \}$。
 
-使用 Rodrigues 公式计算旋转矩阵：
-$$\mathbf{R}_{pw} = \mathbf{I} + \sin\theta [\mathbf{k}]_{\times} + (1 - \cos\theta) [\mathbf{k}]_{\times}^2$$
-其中 $\mathbf{k} = \frac{\mathbf{n} \times \mathbf{u}_y}{\|\mathbf{n} \times \mathbf{u}_y\|}$ 为旋转轴，$\theta = \arccos(\mathbf{n} \cdot \mathbf{u}_y)$ 为旋转角。
+2. **构建协方差矩阵与 SVD 分解**：
+   利用内点构建矩阵 $\mathbf{A} \in \mathbb{R}^{N \times 4}$，进行奇异值分解 (SVD)：
+   $$\mathbf{A} = \mathbf{U} \boldsymbol{\Sigma} \mathbf{V}^T$$
+   矩阵 $\mathbf{V}$ 中最小奇异值对应的列向量即为精确平面法向量 $\mathbf{n} = [a, b, c, d]^T$。
+
+3. **Rodrigues 公式计算旋转矩阵**：
+   使用 Rodrigues 公式计算将平面法向量 $\mathbf{n}$ 旋转至坐标轴 $Y$ 轴单位向量 $\mathbf{u}_y = [0, 1, 0]^T$ 的旋转矩阵 $\mathbf{R}_{pw}$：
+   $$\mathbf{R}_{pw} = \mathbf{I} + \sin\theta [\mathbf{k}]_{\times} + (1 - \cos\theta) [\mathbf{k}]_{\times}^2$$
+   其中旋转轴 $\mathbf{k}$ 与旋转角 $\theta$ 的计算公式为：
+   $$\mathbf{k} = \frac{\mathbf{n} \times \mathbf{u}_y}{\|\mathbf{n} \times \mathbf{u}_y\|}, \quad \theta = \arccos(\mathbf{n} \cdot \mathbf{u}_y)$$
+
+4. **构建变换矩阵 $\mathbf{T}_{pw}$**：
+   结合旋转矩阵与平面质心平移量，构建从世界坐标系到平面坐标系的变换矩阵 $\mathbf{T}_{pw}$。
 
 ---
 
