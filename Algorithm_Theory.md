@@ -10,7 +10,7 @@
 | :--- | :--- |
 | $\mathcal{F}_w$ | 世界坐标系 (World Frame) |
 | $\mathcal{F}_c$ | 相机坐标系 (Camera Frame) |
-| $\mathbf{K}$ | 相机内参矩阵 $\begin{bmatrix} f_x & 0 & c_x \\\\ 0 & f_y & c_y \\\\ 0 & 0 & 1 \end{bmatrix}$ |
+| $\mathbf{K} \in \mathbb{R}^{3 \times 3}$ | 相机内参矩阵 |
 | $\mathbf{T}_{cw} \in SE(3)$ | 从世界坐标系到相机坐标系的变换矩阵 |
 | $\mathbf{R} \in SO(3)$ | 3x3 旋转矩阵 |
 | $\mathbf{t} \in \mathbb{R}^3$ | 3x1 平移向量 |
@@ -23,11 +23,15 @@
 
 ### 2.1 针孔相机投影模型
 
+相机内参矩阵 $\mathbf{K}$ 定义为：
+
+$$\mathbf{K} = \begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}$$
+
 对于世界坐标系中的 3D 点 $\mathbf{P}_w = [X_w, Y_w, Z_w]^T$，其在当前相机坐标系下的坐标 $\mathbf{P}_c = [X_c, Y_c, Z_c]^T$ 为：
 
 $$\mathbf{P}_c = \mathbf{R}_{cw} \mathbf{P}_w + \mathbf{t}_{cw}$$
 
-将 $\mathbf{P}_c$ 投影到归一化图像平面并相乘内参，得到像素平面坐标 $\mathbf{u} = [u, v]^T$：
+将 $\mathbf{P}_c$ 投影到像素平面，得到像素平面坐标 $\mathbf{u} = [u, v]^T$：
 
 $$\mathbf{u} = \pi(\mathbf{P}_c) = \begin{bmatrix} f_x \frac{X_c}{Z_c} + c_x \\ f_y \frac{Y_c}{Z_c} + c_y \end{bmatrix}$$
 
