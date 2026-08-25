@@ -10,7 +10,7 @@
 | :--- | :--- |
 | $\mathcal{F}_w$ | 世界坐标系 (World Frame) |
 | $\mathcal{F}_c$ | 相机坐标系 (Camera Frame) |
-| $\mathbf{K}$ | 相机内参矩阵 $\begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}$ |
+| $\mathbf{K}$ | 相机内参矩阵 $\begin{bmatrix} f_x & 0 & c_x \\\\ 0 & f_y & c_y \\\\ 0 & 0 & 1 \end{bmatrix}$ |
 | $\mathbf{T}_{cw} \in SE(3)$ | 从世界坐标系到相机坐标系的变换矩阵 |
 | $\mathbf{R} \in SO(3)$ | 3x3 旋转矩阵 |
 | $\mathbf{t} \in \mathbb{R}^3$ | 3x1 平移向量 |
@@ -52,7 +52,9 @@ $$\mathbf{J} = -\begin{bmatrix}
 
 $$(\mathbf{H} + \lambda \mathbf{I}) \delta \boldsymbol{\xi} = -\mathbf{b}$$
 
-其中 $\mathbf{H} = \sum \mathbf{J}^T \boldsymbol{\Sigma}^{-1} \mathbf{J}$，$\mathbf{b} = \sum \mathbf{J}^T \boldsymbol{\Sigma}^{-1} \mathbf{e}$。
+其中 Hessian 矩阵 $\mathbf{H}$ 与残差向量 $\mathbf{b}$ 的计算公式为：
+
+$$\mathbf{H} = \sum \mathbf{J}^T \boldsymbol{\Sigma}^{-1} \mathbf{J}, \quad \mathbf{b} = \sum \mathbf{J}^T \boldsymbol{\Sigma}^{-1} \mathbf{e}$$
 
 ---
 
