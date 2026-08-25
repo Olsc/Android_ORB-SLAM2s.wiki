@@ -27,7 +27,7 @@
 
 $$\mathbf{K} = \begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}$$
 
-对于世界坐标系中的 3D 点 $\mathbf{P}_w = [X_w, Y_w, Z_w]^T$，其在当前相机坐标系下的坐标 $\mathbf{P}_c = [X_c, Y_c, Z_c]^T$ 为：
+对于世界坐标系中的 3D 点 $\mathbf{P}\_w = [X\_w, Y\_w, Z\_w]^T$，其在当前相机坐标系下的坐标 $\mathbf{P}\_c = [X\_c, Y\_c, Z\_c]^T$ 为：
 
 $$\mathbf{P}_c = \mathbf{R}_{cw} \mathbf{P}_w + \mathbf{t}_{cw}$$
 
@@ -150,7 +150,7 @@ $$\mathbf{A} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$$
 
 ### 5.3 Rodrigues 公式计算旋转矩阵
 
-使用 Rodrigues 公式计算将平面法向量 $\mathbf{n}$ 旋转至坐标轴 $Y$ 轴单位向量 $\mathbf{u}_y = [0, 1, 0]^T$ 的旋转矩阵 $\mathbf{R}_{pw}$：
+使用 Rodrigues 公式计算将平面法向量 $\mathbf{n}$ 旋转至坐标轴 $Y$ 轴单位向量 $\mathbf{u}\_y = [0, 1, 0]^T$ 的旋转矩阵 $\mathbf{R}\_{pw}$：
 
 $$\mathbf{R}_{pw} = \mathbf{I} + \sin\theta [\mathbf{k}]_{\times} + (1 - \cos\theta) [\mathbf{k}]_{\times}^2$$
 
@@ -160,7 +160,7 @@ $$\mathbf{k} = \frac{\mathbf{n} \times \mathbf{u}_y}{\|\mathbf{n} \times \mathbf
 
 ### 5.4 构建变换矩阵 $\mathbf{T}_{pw}$
 
-结合旋转矩阵与平面质心平移量，构建从世界坐标系到平面坐标系的齐次变换矩阵 $\mathbf{T}_{pw}$。
+结合旋转矩阵与平面质心平移量，构建从世界坐标系到平面坐标系的齐次变换矩阵 $\mathbf{T}\_{pw}$。
 
 ---
 
